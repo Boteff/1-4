@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prompt Recorder</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #111318;
+    --panel: #1b1e26;
+    --panel2: #222632;
+    --border: #343a48;
+    --text: #f1f3f8;
+    --muted: #9ba3b4;
+    --accent: #7c9cff;
+    --accent-hover: #96adff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 20px 50px;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .app { width: min(100%, 1050px); margin: 0 auto; }
+  header { margin-bottom: 25px; }
+  h1 { margin: 0 0 5px; font-size: 27px; letter-spacing: -.5px; }
+  .subtitle { margin: 0; color: var(--muted); }
+  .global-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 10px;
+    padding: 16px;
+    margin: 22px 0 24px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+  }
+  input, textarea {
+    width: 100%;
+    color: var(--text);
+    background: #12151c;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    outline: none;
+    font: inherit;
+  }
+  input { min-width: 0; padding: 11px 12px; }
+  textarea { resize: vertical; padding: 15px; line-height: 1.55; }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  button {
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 15px;
+    color: #101522;
+    background: var(--accent);
+    font: 700 13px/1 system-ui, sans-serif;
+    letter-spacing: .3px;
+    cursor: pointer;
+    transition: background .15s, transform .15s;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:active { transform: scale(.98); }
+  button.secondary {
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid var(--border);
+  }
+  button.secondary:hover { background: #2c3240; }
+  button.add-button {
+    width: 54px;
+    height: 54px;
+    padding: 0;
+    border-radius: 12px;
+    font-size: 30px;
+    line-height: 1;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 14px;
+  }
+  .toolbar h2 { margin: 0; font-size: 17px; }
+  .count { color: var(--muted); font-size: 13px; }
+  .toolbar-actions { display: flex; align-items: center; gap: 8px; }
+  .toolbar-actions button.secondary { white-space: nowrap; }
+  .prompt-list { display: grid; gap: 13px; }
+  .prompt-card {
+    min-width: 0;
+    padding: 17px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .prompt-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 190px;
+    overflow: hidden;
+    color: #e4e7ef;
+    margin-bottom: 15px;
+  }
+  .card-actions { display: flex; gap: 8px; }
+  .card-actions button { min-width: 86px; }
+  .empty-state {
+    padding: 55px 20px;
+    text-align: center;
+    color: var(--muted);
+    border: 1px dashed var(--border);
+    border-radius: 13px;
+  }
+  .empty-state .big-plus { font-size: 42px; color: var(--accent); margin-bottom: 8px; }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(0,0,0,.72);
+  }
+  .modal-backdrop.open { display: flex; }
+  .editor {
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 900px);
+    height: min(88vh, 850px);
+    padding: 20px;
+    background: #1b1e26;
+    border: 1px solid #3a4050;
+    border-radius: 15px;
+    box-shadow: 0 20px 70px rgba(0,0,0,.5);
+  }
+  .editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 14px;
+  }
+  .editor-header h2 { margin: 0; font-size: 18px; }
+  .close-button {
+    width: 38px; height: 38px; padding: 0;
+    color: var(--text); background: var(--panel2);
+    border: 1px solid var(--border); font-size: 22px;
+  }
+  #promptEditor { flex: 1; min-height: 0; }
+  .editor-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 9px;
+    margin-top: 14px;
+  }
+  .status {
+    min-height: 20px;
+    margin-top: 9px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  @media (max-width: 650px) {
+    body { padding: 20px 13px 35px; }
+    .global-tools { grid-template-columns: 1fr; }
+    .global-tools button { min-height: 42px; }
+    .toolbar { align-items: flex-start; }
+    .toolbar-actions { flex-wrap: wrap; justify-content: flex-end; }
+    .toolbar-actions button.secondary { font-size: 11px; padding: 9px 10px; }
+    .add-button { flex: 0 0 54px; }
+    .editor { height: 92vh; padding: 14px; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>Prompt Recorder</h1>
+    <p class="subtitle">Save, edit and copy your prompts — stored locally on this device.</p>
+  </header>
+
+  <section class="global-tools" aria-label="Global find and replace">
+    <input id="findInput" type="text" placeholder="Find text in all prompts…" aria-label="Find text">
+    <input id="replaceInput" type="text" placeholder="Replace with…" aria-label="Replace with">
+    <button id="replaceButton" type="button">REPLACE ALL</button>
+  </section>
+  <div id="replaceStatus" class="status" aria-live="polite"></div>
+
+  <div class="toolbar">
+    <div>
+      <h2>Your prompts</h2>
+      <div id="promptCount" class="count">0 prompts</div>
+    </div>
+    <div class="toolbar-actions">
+      <button id="exportButton" class="secondary" type="button">EXPORT BACKUP</button>
+      <button id="importButton" class="secondary" type="button">IMPORT BACKUP</button>
+      <button id="addButton" class="add-button" type="button" aria-label="Add prompt" title="Add prompt">+</button>
+    </div>
+    <input id="importFile" type="file" accept=".json,application/json" hidden>
+  </div>
+
+  <section id="promptList" class="prompt-list" aria-live="polite"></section>
+</main>
+
+<div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+  <section class="editor">
+    <div class="editor-header">
+      <h2 id="editorTitle">New prompt</h2>
+      <button id="closeButton" class="close-button" type="button" aria-label="Close">×</button>
+    </div>
+    <textarea id="promptEditor" placeholder="Write or paste your prompt here…"></textarea>
+    <div class="editor-footer">
+      <button id="cancelButton" class="secondary" type="button">CLOSE</button>
+      <button id="saveButton" type="button">SAVE</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = "promptRecorder.prompts.v1";
+  const list = document.getElementById("promptList");
+  const backdrop = document.getElementById("modalBackdrop");
+  const editor = document.getElementById("promptEditor");
+  const editorTitle = document.getElementById("editorTitle");
+  const count = document.getElementById("promptCount");
+  const replaceStatus = document.getElementById("replaceStatus");
+
+  let prompts = loadPrompts();
+  let editingId = null;
+
+  function loadPrompts() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter(p =>
+        p && typeof p.id === "string" && typeof p.text === "string"
+      ) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function persist() {
+    // Keep a browser copy and create a portable JSON backup on every change.
+    // This protects against Android resetting or isolating local-file storage.
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(prompts));
+
+    const backup = {
+      app: "Prompt Recorder",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      prompts
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: "application/json"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    link.href = url;
+    link.download = "prompt-recorder-auto-backup-" + stamp + ".json";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function openEditor(prompt = null) {
+    editingId = prompt ? prompt.id : null;
+    editorTitle.textContent = prompt ? "Edit prompt" : "New prompt";
+    editor.value = prompt ? prompt.text : "";
+    backdrop.classList.add("open");
+    setTimeout(() => editor.focus(), 0);
+  }
+
+  function closeEditor() {
+    backdrop.classList.remove("open");
+    editingId = null;
+    editor.value = "";
+  }
+
+  function savePrompt() {
+    const text = editor.value;
+    if (!text.trim()) {
+      editor.focus();
+      return;
+    }
+
+    if (editingId) {
+      const existing = prompts.find(p => p.id === editingId);
+      if (existing) existing.text = text;
+    } else {
+      prompts.unshift({
+        id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+        text
+      });
+    }
+
+    persist();
+    render();
+    closeEditor();
+  }
+
+  async function copyPrompt(text, button) {
+    const oldText = button.textContent;
+
+    // Try the modern clipboard API first, including browsers that expose it
+    // even when the page is opened from local storage.
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "COPIED";
+        setTimeout(() => button.textContent = oldText, 1200);
+        return;
+      }
+    } catch {
+      // Continue to the legacy direct-copy fallback.
+    }
+
+    // Legacy fallback: copy directly from a temporary, off-screen textarea.
+    // No dialog, popup, or extra window is opened.
+    let temporary;
+    try {
+      temporary = document.createElement("textarea");
+      temporary.value = text;
+      temporary.setAttribute("readonly", "");
+      temporary.style.position = "fixed";
+      temporary.style.left = "-9999px";
+      temporary.style.top = "0";
+      temporary.style.width = "1px";
+      temporary.style.height = "1px";
+      temporary.style.opacity = "0";
+      document.body.appendChild(temporary);
+      temporary.focus({ preventScroll: true });
+      temporary.select();
+      temporary.setSelectionRange(0, temporary.value.length);
+
+      const copied = document.execCommand("copy");
+      if (!copied) throw new Error("Clipboard access blocked");
+
+      button.textContent = "COPIED";
+      setTimeout(() => button.textContent = oldText, 1200);
+    } catch {
+      // Do not show an alert or open another window if the browser blocks copying.
+      button.textContent = "BLOCKED";
+      setTimeout(() => button.textContent = oldText, 1800);
+    } finally {
+      if (temporary && temporary.parentNode) temporary.remove();
+    }
+  }
+
+  function render() {
+    list.replaceChildren();
+    count.textContent = `${prompts.length} ${prompts.length === 1 ? "prompt" : "prompts"}`;
+
+    if (prompts.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      const plus = document.createElement("div");
+      plus.className = "big-plus";
+      plus.textContent = "+";
+      const message = document.createElement("div");
+      message.textContent = "No prompts saved yet. Press + to add your first prompt.";
+      empty.append(plus, message);
+      list.appendChild(empty);
+      return;
+    }
+
+    prompts.forEach(prompt => {
+      const card = document.createElement("article");
+      card.className = "prompt-card";
+
+      const text = document.createElement("div");
+      text.className = "prompt-text";
+      text.textContent = prompt.text;
+
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "secondary";
+      copy.textContent = "COPY";
+      copy.addEventListener("click", () => copyPrompt(prompt.text, copy));
+
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "secondary";
+      edit.textContent = "EDIT";
+      edit.addEventListener("click", () => openEditor(prompt));
+
+      actions.append(copy, edit);
+      card.append(text, actions);
+      list.appendChild(card);
+    });
+  }
+
+  document.getElementById("addButton").addEventListener("click", () => openEditor());
+
+  // Export all saved prompts as a portable JSON backup.
+  document.getElementById("exportButton").addEventListener("click", () => {
+    const backup = {
+      app: "Prompt Recorder",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      prompts
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "prompt-recorder-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  // Import a backup and replace the current prompt collection after confirmation.
+  const importFile = document.getElementById("importFile");
+  document.getElementById("importButton").addEventListener("click", () => {
+    importFile.value = "";
+    importFile.click();
+  });
+
+  importFile.addEventListener("change", async () => {
+    const file = importFile.files && importFile.files[0];
+    if (!file) return;
+
+    try {
+      const parsed = JSON.parse(await file.text());
+      const importedPrompts = Array.isArray(parsed) ? parsed : parsed.prompts;
+
+      if (!Array.isArray(importedPrompts) ||
+          !importedPrompts.every(p => p && typeof p.text === "string")) {
+        throw new Error("Invalid backup format");
+      }
+
+      const cleanPrompts = importedPrompts.map((p, index) => ({
+        id: typeof p.id === "string" && p.id
+          ? p.id
+          : "imported-" + Date.now() + "-" + index,
+        text: p.text
+      }));
+
+      if (!confirm("Import " + cleanPrompts.length +
+          " prompts? This will replace the prompts currently saved in this browser.")) {
+        return;
+      }
+
+      prompts = cleanPrompts;
+      persist();
+      render();
+      replaceStatus.textContent = "Backup imported successfully.";
+    } catch {
+      alert("That file doesn't appear to be a valid Prompt Recorder backup.");
+    }
+  });
+
+  document.getElementById("closeButton").addEventListener("click", closeEditor);
+  document.getElementById("cancelButton").addEventListener("click", closeEditor);
+  document.getElementById("saveButton").addEventListener("click", savePrompt);
+
+  backdrop.addEventListener("click", event => {
+    if (event.target === backdrop) closeEditor();
+  });
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && backdrop.classList.contains("open")) closeEditor();
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && backdrop.classList.contains("open")) {
+      savePrompt();
+    }
+  });
+
+  document.getElementById("replaceButton").addEventListener("click", () => {
+    const find = document.getElementById("findInput").value;
+    const replacement = document.getElementById("replaceInput").value;
+
+    if (find === "") {
+      replaceStatus.textContent = "Enter the text you want to find.";
+      return;
+    }
+
+    let total = 0;
+    prompts.forEach(prompt => {
+      const occurrences = prompt.text.split(find).length - 1;
+      if (occurrences > 0) {
+        prompt.text = prompt.text.split(find).join(replacement);
+        total += occurrences;
+      }
+    });
+
+    if (total > 0) {
+      persist();
+      render();
+    }
+    replaceStatus.textContent = total
+      ? `Replaced ${total} occurrence${total === 1 ? "" : "s"} across your saved prompts.`
+      : "No matches found in your saved prompts.";
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
